@@ -5,6 +5,7 @@ import keyword
 import math
 import re
 import os
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -789,8 +790,8 @@ class Exporter:
         self.index = 0
         script = Path(__file__).resolve()
         suffix = ("" if mode == "social" else f"_{mode}") + ("_reel" if REEL else "")
-        folder = script.parents[1] / VIDEO_FOLDER
-        folder.mkdir(exist_ok=True)
+        folder = script.parents[1] / VIDEO_FOLDER / "flowers"
+        folder.mkdir(parents=True, exist_ok=True)
         self.path = folder / f"{script.stem}{suffix}.mp4"
         self.temp = self.path.with_suffix(".part.mp4")
         self.writer = imageio.get_writer(str(self.temp), fps=FPS, codec=codec, quality=None,
@@ -816,9 +817,9 @@ def start_export(mode: str) -> Exporter | None:
     try:
         return Exporter(mode)
     except ImportError:
-        print('Video kaydı için: py -m pip install "imageio[ffmpeg]"')
+        print('To record video: python -m pip install "imageio[ffmpeg]"')
     except (OSError, RuntimeError) as err:
-        print(f"Kayıt başlatılamadı: {err}")
+        print(f"Could not start recording: {err}")
     return None
 
 
@@ -869,7 +870,7 @@ def run_interactive(width: int, height: int) -> None:
             if escape:
                 exporter.cancel()
                 exporter = None
-                pygame.display.set_caption(f"{title} - kayıt iptal edildi")
+                pygame.display.set_caption(f"{title} - recording cancelled")
             elif exporter is None:
                 if event.key in (pygame.K_F11, pygame.K_f):
                     fullscreen = not fullscreen
@@ -881,16 +882,16 @@ def run_interactive(width: int, height: int) -> None:
                 elif event.key == pygame.K_s:
                     exporter = start_export("social" if event.mod & pygame.KMOD_SHIFT else "lossless")
                     if exporter is None:
-                        pygame.display.set_caption(f"{title} - kayıt başlatılamadı (terminale bakın)")
+                        pygame.display.set_caption(f"{title} - could not start recording (see terminal)")
 
         size = fit_size(window, width, height)
         if exporter:
             export_painter = export_painter or make_painter(width, height)
             done = exporter.step(export_painter)
-            pygame.display.set_caption(f"{title} - kayıt {exporter.index}/{exporter.total}")
+            pygame.display.set_caption(f"{title} - recording {exporter.index}/{exporter.total}")
             if done:
-                print(f"Kaydedildi: {exporter.path}")
-                pygame.display.set_caption(f"{title} - kaydedildi: {exporter.path.name}")
+                print(f"Saved: {exporter.path}")
+                pygame.display.set_caption(f"{title} - saved {exporter.path.name}")
                 exporter = None
             present(window, export_painter.canvas, size)
             clock.tick()
@@ -913,22 +914,25 @@ def run_export(width: int, height: int, mode: str) -> None:
     try:
         painter = make_painter(width, height)
         while not exporter.step(painter):
-            print(f"\rkare {exporter.index}/{exporter.total}", end="", flush=True)
+            print(f"\rframe {exporter.index}/{exporter.total}", end="", flush=True)
     except BaseException:
         exporter.cancel()
         raise
-    print(f"\nKaydedildi: {exporter.path}")
+    print(f"\nSaved: {exporter.path}")
 
 
 def main() -> None:
     global REEL, WIDTH, HEIGHT, VIEW_WIDTH, CHAR_SIZE
-    parser = argparse.ArgumentParser(description="Gün batımında pembe lale buketi")
-    parser.add_argument("--scale", type=float, default=VIDEO_SCALE, help="tuval ölçeği (2 = 4K)")
-    parser.add_argument("--export", choices=tuple(Exporter.MODES), help="tam döngüyü kaydet ve çık")
+    for stream in (sys.stdout, sys.stderr):     # consoles that can't show every character: don't crash
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+    parser = argparse.ArgumentParser(description="A pink tulip bouquet at sunset")
+    parser.add_argument("--scale", type=float, default=VIDEO_SCALE, help="canvas scale (2 = 4K)")
+    parser.add_argument("--export", choices=tuple(Exporter.MODES), help="record the full loop and exit")
     parser.add_argument("--portrait", action="store_true", help="9:16 vertical (Instagram Reels)")
     args = parser.parse_args()
     if not 0.2 <= args.scale <= 4.0:
-        parser.error("--scale 0.2 ile 4 arasında olmalı")
+        parser.error("--scale must be between 0.2 and 4")
     width, height = (2 * round(v * args.scale / 2) for v in (WIDTH, HEIGHT))
     if args.portrait:
         REEL = True
